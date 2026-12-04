@@ -7,7 +7,7 @@ const cases = [
   ["suspicious", "Medium", { sender: "IT Helpdesk <helpdesk@company-support.net>", subject: "Action required: shared document waiting for review",
     body: "A document has been shared with you by HR. Please review it today.\n\nOpen document: https://bit.ly/3xHrDoc" }],
   ["phish", "High", { sender: "PayPal Security <service@paypa1-secure.com>", subject: "URGENT: Your account has been suspended",
-    body: "Unusual activity. Verify your account immediately. Sign in to confirm your password: http://paypa1-secure.com/login",
+    body: "Unusual activity. Verify your account immediately. Sign in to confirm your password and credit card details:\n\n[Verify Account Button]",
     links: "http://192.168.45.10/paypal/verify" }],
 ];
 
