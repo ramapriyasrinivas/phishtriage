@@ -13,7 +13,7 @@
 // by Cloudflare's static assets; this Worker only handles /api/*.
 // =============================================================
 
-import { runRules } from "./rules.js";
+import { runRules, defang } from "./rules.js";
 
 // The Workers AI model we use. Meta's Llama 3.3 70B, fp8 "fast" version.
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -118,7 +118,8 @@ ${rules.findings.map((f) => `- ${f.rule}: ${f.detail}`).join("\n") || "- No rule
     verdict,
     summary: String(parsed.summary || ""),
     tactics: Array.isArray(parsed.tactics) ? parsed.tactics.map(String) : [],
-    escalation_note: String(parsed.escalation_note || ""),
+    // Defang URLs/domains/IPs so the note is safe to paste into a ticket.
+    escalation_note: defang(parsed.escalation_note),
   };
 }
 

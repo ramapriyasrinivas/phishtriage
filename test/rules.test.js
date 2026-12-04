@@ -1,5 +1,5 @@
 // Quick sanity check for the rule engine: node test/rules.test.js
-import { runRules } from "../src/rules.js";
+import { runRules, defang } from "../src/rules.js";
 
 const cases = [
   ["safe", "Low", { sender: "GitHub <noreply@github.com>", subject: "[my-hackathon-project] New star on your repository",
@@ -18,4 +18,20 @@ for (const [name, expected, email] of cases) {
   if (!ok) failed++;
   console.log(`${ok ? "PASS" : "FAIL"} ${name}: verdict=${r.verdict} score=${r.score} (expected ${expected})`);
 }
+// Defang checks: links in the SOC note must not be clickable.
+const defangCases = [
+  ["http://paypa1-secure.com/login", "hxxp://paypa1-secure[.]com/login"],
+  ["https://bit.ly/3xHrDoc", "hxxps://bit[.]ly/3xHrDoc"],
+  ["Block 192.168.45.10 now.", "Block 192[.]168[.]45[.]10 now."],
+  ["Block sender domain paypa1-secure.com.", "Block sender domain paypa1-secure[.]com."],
+  ["From service@paypa1-secure.com", "From service@paypa1-secure.com"], // email left readable
+  ["Verdict: High. Do not click.", "Verdict: High. Do not click."], // normal sentences untouched
+];
+for (const [input, expected] of defangCases) {
+  const got = defang(input);
+  const ok = got === expected;
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} defang: ${JSON.stringify(input)} -> ${JSON.stringify(got)}`);
+}
+
 process.exit(failed ? 1 : 0);

@@ -86,6 +86,27 @@ function lookalikeBrand(host) {
   return null;
 }
 
+// ---------- defanging ----------
+
+// "Defang" URLs, domains and IPs so they can't be clicked by accident
+// when an analyst pastes the note into a ticket or chat:
+//   http://paypa1-secure.com/login  ->  hxxp://paypa1-secure[.]com/login
+//   192.168.45.10                   ->  192[.]168[.]45[.]10
+export function defang(text) {
+  return (
+    String(text || "")
+      // 1) Full URLs: http -> hxxp, and every dot -> [.]
+      .replace(/https?:\/\/[^\s"'<>)]+/gi, (url) =>
+        url.replace(/^http/i, "hxxp").replace(/\./g, "[.]")
+      )
+      // 2) Bare IP addresses (no http:// in front)
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, (ip) => ip.replace(/\./g, "[.]"))
+      // 3) Bare domains like "paypa1-secure.com" or "bit.ly".
+      //    The lookbehind skips email addresses ("bob@x.com" stays readable).
+      .replace(/(?<![@\w.[\]-])(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, (d) => d.replace(/\./g, "[.]"))
+  );
+}
+
 // ---------- the main rule engine ----------
 
 // email = { sender, subject, body, links }

@@ -24,7 +24,11 @@
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
     button { font: inherit; padding: 9px 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
     button:hover { border-color: var(--accent); }
-    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; margin-top: 16px; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+    .actions { margin-top: 16px; }
+    footer { text-align: center; margin-top: 28px; }
+    .badge { display: inline-block; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--accent); color: var(--muted); font-size: 12px; background: #fff; }
+    .badge code { color: var(--text); }
     button:disabled { opacity: .6; cursor: wait; }
     .verdict { display: inline-block; padding: 4px 12px; border-radius: 99px; color: #fff; font-weight: 700; }
     .Low { background: var(--low); } .Medium { background: var(--med); } .High { background: var(--high); }
@@ -63,7 +67,10 @@
     <label for="links">Hidden / copied button links (optional)</label>
     <textarea id="links" style="min-height:60px" aria-describedby="linksHelp"></textarea>
     <p id="linksHelp" class="muted" style="margin:4px 0 0">Visible URLs in the email body are extracted automatically. Only paste hidden button URLs here—never click suspicious links.</p>
-    <button id="analyze" class="primary">Analyze email</button>
+    <div class="row actions">
+      <button id="analyze" class="primary">Analyze email</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
     <p id="error" class="error hidden"></p>
   </section>
 
@@ -90,8 +97,12 @@
       <pre id="note"></pre>
       <div class="row"><button id="copy" style="margin-top:10px">Copy note</button></div>
     </div>
-    <p class="muted">Powered by Cloudflare Workers + Workers AI (<span id="model"></span>)</p>
   </section>
+
+  <!-- Footer badge: always visible -->
+  <footer>
+    <span class="badge">⚡ Powered by Cloudflare Workers + Workers AI (<code>@cf/meta/llama-3.3-70b-instruct-fp8-fast</code>)</span>
+  </footer>
 </main>
 
 <script>
@@ -154,9 +165,17 @@
     }
   });
 
+  // Clicking "Clear" empties the form and hides old results/errors.
+  $("clear").addEventListener("click", () => {
+    FIELDS.forEach((f) => ($(f).value = ""));
+    $("results").classList.add("hidden");
+    $("error").classList.add("hidden");
+    $("sender").focus();
+  });
+
   // Put the Worker's answer on the page.
   // We use textContent (never innerHTML) so email text can't inject HTML.
-  function showResults({ model, rules, ai }) {
+  function showResults({ rules, ai }) {
     setVerdict($("aiVerdict"), ai.verdict);
     setVerdict($("ruleVerdict"), rules.verdict);
     $("ruleScore").textContent = `(score ${rules.score})`;
@@ -171,7 +190,6 @@
     );
     $("urls").textContent = rules.urls.length ? "URLs found: " + rules.urls.join(", ") : "No URLs found.";
     $("note").textContent = ai.escalation_note || "(no note generated)";
-    $("model").textContent = model;
     $("results").classList.remove("hidden");
     $("results").scrollIntoView({ behavior: "smooth" });
   }
