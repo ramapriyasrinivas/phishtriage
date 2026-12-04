@@ -1,0 +1,25 @@
+// Wrangler config: tells Cloudflare how to build and run PhishTriage.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "phishtriage",
+  // The Worker code that handles /api/* requests.
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-04",
+
+  // Static files (the web page) are served straight from ./public.
+  // Any request that doesn't match a file falls through to our Worker.
+  "assets": {
+    "directory": "./public"
+  },
+
+  // Workers AI binding: lets our code call env.AI.run(...).
+  "ai": {
+    "binding": "AI"
+  },
+
+  // Turn on logs + traces so we can debug in the Cloudflare dashboard.
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  }
+}
