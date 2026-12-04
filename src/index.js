@@ -14,6 +14,7 @@
 // =============================================================
 
 import { runRules, defang } from "./rules.js";
+import { buildFollowupMessages } from "./followup.js";
 
 // The Workers AI model we use. Meta's Llama 3.3 70B, fp8 "fast" version.
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -27,6 +28,10 @@ export default {
 
     if (url.pathname === "/api/analyze" && request.method === "POST") {
       return handleAnalyze(request, env);
+    }
+
+    if (url.pathname === "/api/followup" && request.method === "POST") {
+      return handleFollowup(request, env);
     }
 
     return json({ error: "Not found" }, 404);
@@ -74,6 +79,37 @@ async function handleAnalyze(request, env) {
 
   // ---- 5. Send it all back ----
   return json({ model: MODEL, rules, ai });
+}
+
+// ---- POST /api/followup ----
+// Body: { email, findings, verdict, question, history }
+// Stateless: the browser sends the chat history each time; we store nothing.
+async function handleFollowup(request, env) {
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return json({ error: "Body must be JSON" }, 400);
+  }
+
+  // Turn the input into chat messages (this also validates it).
+  let messages;
+  try {
+    messages = buildFollowupMessages(input);
+  } catch (err) {
+    return json({ error: err.message }, 400);
+  }
+
+  try {
+    const result = await env.AI.run(MODEL, { messages, max_tokens: 400, temperature: 0.3 });
+    const answer = String(result?.response ?? "").trim();
+    if (!answer) throw new Error("Empty AI response");
+    // Defang any links/domains so the answer is safe to copy around.
+    return json({ answer: defang(answer) });
+  } catch (err) {
+    console.error(JSON.stringify({ msg: "Follow-up AI failed", error: String(err) }));
+    return json({ error: "The AI mentor is unavailable right now. Please try again." }, 502);
+  }
 }
 
 // Builds the prompt, calls the model, and parses its JSON answer.

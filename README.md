@@ -16,13 +16,14 @@ Built for the **Best Use of Cloudflare** prize at Tech League Champion Round.
 - **Extracted Indicators (IOCs)**: the sender domain, defanged URLs and matched urgency keywords
 - Tier-1 SOC escalation note with defanged links (`hxxp://evil[.]com`), safe to paste into a ticket
 - **Download Report (.txt)** with the verdict, IOCs, AI breakdown and SOC note
+- **Ask a Follow-Up**: chat with an AI Tier-1 SOC mentor about the email (`POST /api/followup`), with 3 starter buttons. Chat history stays in the browser, so the Worker stays stateless
 - 3 sample emails (safe, suspicious, high-risk phishing) and a Clear button
 
 ## Cloudflare stack
 
 | Piece | What it does |
 |---|---|
-| **Cloudflare Worker** (`phishtriage`, `src/index.js`) | Handles `POST /api/analyze`: runs the rule checks, calls Workers AI and returns JSON |
+| **Cloudflare Worker** (`phishtriage`, `src/index.js`) | Handles `POST /api/analyze` (rule checks plus Workers AI triage) and `POST /api/followup` (SOC mentor Q&A) |
 | **Workers AI**, model **`@cf/meta/llama-3.3-70b-instruct-fp8-fast`** | Explains social engineering tactics, gives a Low/Medium/High verdict and writes the SOC note |
 | **Workers Static Assets** (`public/`) | Serves the web page from Cloudflare's edge |
 | **Workers Logs + Traces** | Turned on in `wrangler.jsonc` for debugging |
@@ -77,7 +78,8 @@ Claude Code (Anthropic) was used as an AI coding assistant during development.
 ```
 wrangler.jsonc      Worker config: AI binding, static assets, observability
 src/index.js        The Worker: API route + Workers AI call
-src/rules.js        Rule-based phishing checks
+src/rules.js        Rule-based phishing checks + defang()
+src/followup.js     Builds the follow-up chat prompt (stateless)
 public/index.html   The web page (form, samples, results)
 test/rules.test.js  Rule-engine sanity test
 ```

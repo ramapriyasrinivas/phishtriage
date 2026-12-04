@@ -27,6 +27,13 @@
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
     .actions { margin-top: 16px; }
     footer { text-align: center; margin-top: 28px; }
+    .chat { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
+    .msg { padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; max-width: 90%; }
+    .msg.user { align-self: flex-end; background: #fff4ea; border: 1px solid #f9c79b; }
+    .msg.assistant { align-self: flex-start; background: #f1f3f6; border: 1px solid var(--line); }
+    .msg.error { align-self: flex-start; color: var(--high); }
+    .ask { flex-wrap: nowrap; }
+    .ask input { flex: 1; }
     .badge { display: inline-block; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--accent); color: var(--muted); font-size: 12px; background: #fff; }
     .badge code { color: var(--text); }
     button:disabled { opacity: .6; cursor: wait; }
@@ -107,6 +114,22 @@
         <button id="download">Download Report (.txt)</button>
       </div>
     </div>
+
+    <!-- Ask a Follow-Up: chat history lives only in this browser tab -->
+    <div class="card">
+      <h2>Ask a Follow-Up</h2>
+      <p class="muted" style="margin-top:0">Ask the AI SOC mentor about this email. History stays in your browser only.</p>
+      <div class="row">
+        <button class="starter">Draft warning reply to employee</button>
+        <button class="starter">What should I check in logs next?</button>
+        <button class="starter">Explain the red flags simply</button>
+      </div>
+      <div id="chat" class="chat"></div>
+      <div class="row ask">
+        <input id="question" placeholder="Type your own question…" maxlength="500" />
+        <button id="ask" class="primary">Ask</button>
+      </div>
+    </div>
   </section>
 
   <!-- Footer badge: always visible -->
@@ -180,6 +203,8 @@
     FIELDS.forEach((f) => ($(f).value = ""));
     $("results").classList.add("hidden");
     $("error").classList.add("hidden");
+    lastReport = null;
+    resetChat();
     $("sender").focus();
   });
 
@@ -210,6 +235,7 @@
   function showResults({ rules, ai }, email) {
     const iocs = extractIocs(email, rules);
     lastReport = { email, rules, ai, iocs };
+    resetChat(); // a new email starts a fresh follow-up chat
 
     $("iocSender").textContent = iocs.senderDomain;
     fillList($("iocUrls"), iocs.urls.length ? iocs.urls : ["None found"]);
@@ -294,6 +320,74 @@
     a.download = `phishtriage-report-${Date.now()}.txt`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000); // free memory after download starts
+  });
+
+  // ---------- Ask a Follow-Up ----------
+  // The chat history is just an array in this browser tab.
+  // We send it with each question, so the Worker doesn't need a database.
+  let chatHistory = []; // [{ role: "user" | "assistant", content: "..." }]
+
+  function resetChat() {
+    chatHistory = [];
+    $("chat").replaceChildren();
+    $("question").value = "";
+  }
+
+  // Add one chat bubble to the page.
+  function addBubble(role, text) {
+    const div = document.createElement("div");
+    div.className = "msg " + role;
+    div.textContent = text;
+    $("chat").appendChild(div);
+    div.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function askFollowup(question) {
+    question = question.trim();
+    if (!question || !lastReport) return;
+
+    addBubble("user", question);
+    $("question").value = "";
+    setChatBusy(true);
+
+    try {
+      const res = await fetch("/api/followup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: lastReport.email,
+          findings: lastReport.rules.findings,
+          verdict: lastReport.ai.verdict,
+          question,
+          history: chatHistory.slice(-6), // only the last few messages
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+
+      addBubble("assistant", data.answer);
+      // Only save the turn once it worked, so failed questions don't pile up.
+      chatHistory.push({ role: "user", content: question }, { role: "assistant", content: data.answer });
+    } catch (err) {
+      addBubble("error", "⚠️ " + err.message);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  // Disable the buttons while we wait for an answer.
+  function setChatBusy(busy) {
+    document.querySelectorAll(".starter, #ask").forEach((b) => (b.disabled = busy));
+    $("ask").textContent = busy ? "Thinking…" : "Ask";
+  }
+
+  // Starter buttons ask their own label as the question.
+  document.querySelectorAll(".starter").forEach((btn) =>
+    btn.addEventListener("click", () => askFollowup(btn.textContent))
+  );
+  $("ask").addEventListener("click", () => askFollowup($("question").value));
+  $("question").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") askFollowup($("question").value);
   });
 </script>
 </body>
