@@ -88,6 +88,13 @@
       <ul id="tactics"></ul>
     </div>
     <div class="card">
+      <h2>Extracted Indicators (IOCs)</h2>
+      <p><strong>Sender domain:</strong> <code id="iocSender"></code></p>
+      <p style="margin-bottom:0"><strong>URLs (defanged):</strong></p>
+      <ul id="iocUrls"></ul>
+      <p><strong>Urgency keywords:</strong> <span id="iocUrgency"></span></p>
+    </div>
+    <div class="card">
       <h2>Rule-based findings</h2>
       <ul id="findings"></ul>
       <p class="muted" id="urls"></p>
@@ -95,7 +102,10 @@
     <div class="card">
       <h2>Tier-1 SOC escalation note</h2>
       <pre id="note"></pre>
-      <div class="row"><button id="copy" style="margin-top:10px">Copy note</button></div>
+      <div class="row" style="margin-top:10px">
+        <button id="copy">Copy note</button>
+        <button id="download">Download Report (.txt)</button>
+      </div>
     </div>
   </section>
 
@@ -155,7 +165,7 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Request failed");
-      showResults(data);
+      showResults(data, email);
     } catch (err) {
       $("error").textContent = err.message;
       $("error").classList.remove("hidden");
@@ -173,9 +183,38 @@
     $("sender").focus();
   });
 
+  // ---------- IOC helpers (all in the browser, no extra API calls) ----------
+
+  // Make a URL/domain/IP unclickable: http -> hxxp, "." -> "[.]"
+  function defang(text) {
+    return String(text).replace(/^http/i, "hxxp").replace(/\./g, "[.]");
+  }
+
+  // Pull the IOCs out of what the user typed and what the Worker returned.
+  function extractIocs(email, rules) {
+    const m = (email.sender || "").match(/@([a-z0-9.-]+)/i);
+    // The rule engine reports urgency words as "Found: urgent, suspended, ..."
+    const urgencyFinding = rules.findings.find((f) => f.rule === "Urgency language");
+    return {
+      senderDomain: m ? defang(m[1].toLowerCase()) : "(none)",
+      urls: rules.urls.map(defang),
+      urgency: urgencyFinding ? urgencyFinding.detail.replace(/^Found:\s*/, "").split(", ") : [],
+    };
+  }
+
+  // Remember the latest result so "Download Report" can use it.
+  let lastReport = null;
+
   // Put the Worker's answer on the page.
   // We use textContent (never innerHTML) so email text can't inject HTML.
-  function showResults({ rules, ai }) {
+  function showResults({ rules, ai }, email) {
+    const iocs = extractIocs(email, rules);
+    lastReport = { email, rules, ai, iocs };
+
+    $("iocSender").textContent = iocs.senderDomain;
+    fillList($("iocUrls"), iocs.urls.length ? iocs.urls : ["None found"]);
+    $("iocUrgency").textContent = iocs.urgency.length ? iocs.urgency.join(", ") : "None";
+
     setVerdict($("aiVerdict"), ai.verdict);
     setVerdict($("ruleVerdict"), rules.verdict);
     $("ruleScore").textContent = `(score ${rules.score})`;
@@ -188,7 +227,7 @@
         ? rules.findings.map((f) => `${f.rule} (+${f.points}): ${f.detail}`)
         : ["No rules triggered."]
     );
-    $("urls").textContent = rules.urls.length ? "URLs found: " + rules.urls.join(", ") : "No URLs found.";
+    $("urls").textContent = iocs.urls.length ? "URLs found: " + iocs.urls.join(", ") : "No URLs found.";
     $("note").textContent = ai.escalation_note || "(no note generated)";
     $("results").classList.remove("hidden");
     $("results").scrollIntoView({ behavior: "smooth" });
@@ -208,6 +247,54 @@
   }
 
   $("copy").addEventListener("click", () => navigator.clipboard.writeText($("note").textContent));
+
+  // "Download Report" builds a plain-text report and saves it as a .txt file.
+  $("download").addEventListener("click", () => {
+    if (!lastReport) return;
+    const { email, rules, ai, iocs } = lastReport;
+    const list = (items) => (items.length ? items.map((t) => "  - " + t).join("\n") : "  - None");
+
+    const report = [
+      "PHISHTRIAGE REPORT",
+      "Generated: " + new Date().toLocaleString(),
+      "",
+      "== VERDICT ==",
+      `AI verdict:   ${ai.verdict}`,
+      `Rule verdict: ${rules.verdict} (score ${rules.score})`,
+      "",
+      "== EMAIL ==",
+      `From:    ${defang(email.sender || "(none)")}`,
+      `Subject: ${email.subject || "(none)"}`,
+      "",
+      "== EXTRACTED INDICATORS (IOCs) ==",
+      `Sender domain: ${iocs.senderDomain}`,
+      "URLs (defanged):",
+      list(iocs.urls),
+      "Urgency keywords:",
+      list(iocs.urgency),
+      "",
+      "== AI BREAKDOWN (Workers AI) ==",
+      ai.summary || "(no summary)",
+      "Tactics:",
+      list(ai.tactics),
+      "",
+      "== RULE-BASED FINDINGS ==",
+      list(rules.findings.map((f) => `${f.rule} (+${f.points}): ${defang(f.detail)}`)),
+      "",
+      "== TIER-1 SOC ESCALATION NOTE ==",
+      ai.escalation_note || "(no note generated)",
+      "",
+      "Powered by Cloudflare Workers + Workers AI (@cf/meta/llama-3.3-70b-instruct-fp8-fast)",
+    ].join("\n");
+
+    // Turn the text into a file and "click" a hidden download link.
+    const blob = new Blob([report], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `phishtriage-report-${Date.now()}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // free memory after download starts
+  });
 </script>
 </body>
 </html>

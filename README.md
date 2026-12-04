@@ -1,9 +1,22 @@
 # PhishTriage 🎣🛡️
 
+**🔗 Live demo: https://phishtriage.phishtriage.workers.dev**
+
+Runs on a **Cloudflare Worker** (`phishtriage`) with **Workers AI** (model **`@cf/meta/llama-3.3-70b-instruct-fp8-fast`**).
+
 Paste a suspicious email, or pick one of three samples, and PhishTriage tells you how risky it is,
 **why** it's risky in plain English, and writes a Tier-1 SOC escalation note you can copy straight into a ticket.
 
 Built for the **Best Use of Cloudflare** prize at Tech League Champion Round.
+
+## Features
+
+- Low/Medium/High verdict from both the rule checks and Workers AI, shown side by side
+- Plain-English explanation of the social engineering tactics
+- **Extracted Indicators (IOCs)**: the sender domain, defanged URLs and matched urgency keywords
+- Tier-1 SOC escalation note with defanged links (`hxxp://evil[.]com`), safe to paste into a ticket
+- **Download Report (.txt)** with the verdict, IOCs, AI breakdown and SOC note
+- 3 sample emails (safe, suspicious, high-risk phishing) and a Clear button
 
 ## Cloudflare stack
 
@@ -54,6 +67,10 @@ npm test                # checks the rule engine against the 3 samples
 npm run dev             # local dev at http://localhost:8787 (Workers AI runs remotely)
 npm run deploy          # deploy to <name>.workers.dev
 ```
+
+## Development tools
+
+Claude Code (Anthropic) was used as an AI coding assistant during development.
 
 ## Files
 
